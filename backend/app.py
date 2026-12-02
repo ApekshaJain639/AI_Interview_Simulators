@@ -53,13 +53,25 @@ def create_app(testing: bool = False) -> Flask:
 
     @app.get("/api/health")
     def health():
+        active_provider = (
+            "gemini"
+            if (Config.AI_PROVIDER == "gemini" or (not Config.OPENAI_API_KEY and Config.GEMINI_API_KEY))
+            else "openai"
+        )
+        ai_configured = (
+            bool(Config.GEMINI_API_KEY)
+            if active_provider == "gemini"
+            else bool(Config.OPENAI_API_KEY)
+        )
         return (
             jsonify(
                 {
                     "status": "ok",
+                    "ai_provider": active_provider,
+                    "ai_configured": ai_configured,
                     "openai_configured": bool(Config.OPENAI_API_KEY),
                     "database_mode": "mongomock" if is_using_mock() else "mongodb",
-                    "model": Config.OPENAI_MODEL,
+                    "model": Config.GEMINI_MODEL if active_provider == "gemini" else Config.OPENAI_MODEL,
                 }
             ),
             200,

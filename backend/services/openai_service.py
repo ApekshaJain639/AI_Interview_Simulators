@@ -44,6 +44,55 @@ class OpenAIService:
             )
         return OpenAI(api_key=api_key)
 
+    def _use_gemini(self) -> bool:
+        if Config.AI_PROVIDER == "gemini":
+            return True
+        if not Config.OPENAI_API_KEY and Config.GEMINI_API_KEY:
+            return True
+        return False
+
+    def _call_gemini(
+        self,
+        *,
+        instructions: str,
+        user_input: str,
+        json_schema: dict[str, Any],
+        temperature: float,
+        max_output_tokens: int,
+    ) -> dict[str, Any]:
+        if not Config.GEMINI_API_KEY:
+            raise AIConfigurationError(
+                "GEMINI_API_KEY is not configured. Set OPENAI_API_KEY or GEMINI_API_KEY in backend environment variables."
+            )
+        try:
+            import google.generativeai as genai
+
+            genai.configure(api_key=Config.GEMINI_API_KEY)
+            model_client = genai.GenerativeModel(
+                model_name=Config.GEMINI_MODEL,
+                system_instruction=instructions,
+            )
+            prompt = (
+                f"{user_input}\n\n"
+                f"Return ONLY valid JSON matching this JSON schema:\n{json.dumps(json_schema)}"
+            )
+            resp = model_client.generate_content(
+                prompt,
+                generation_config=genai.GenerationConfig(
+                    temperature=temperature,
+                    max_output_tokens=max_output_tokens,
+                    response_mime_type="application/json",
+                ),
+            )
+            raw_text = getattr(resp, "text", "") or ""
+            return json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            logger.error("Malformed JSON from Gemini: %s", exc)
+            raise AIServiceError("AI returned malformed structured output.") from exc
+        except Exception as exc:
+            logger.exception("Gemini API error")
+            raise AIServiceError(f"Gemini service error: {exc}") from exc
+
     def create_structured_response(
         self,
         *,
@@ -55,7 +104,16 @@ class OpenAIService:
         temperature: float = 0.4,
         max_output_tokens: int = 1200,
     ) -> dict[str, Any]:
-        """Call OpenAI Responses API with strict JSON Schema output and parse the result."""
+        """Call OpenAI Responses API (or Gemini if configured) with strict JSON output."""
+        if self._injected_client is None and self._use_gemini():
+            return self._call_gemini(
+                instructions=instructions,
+                user_input=user_input,
+                json_schema=json_schema,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+            )
+
         client = self._get_client()
         target_model = model or Config.OPENAI_MODEL
 

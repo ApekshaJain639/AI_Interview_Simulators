@@ -28,9 +28,12 @@ class Config:
         if origin.strip()
     ]
 
+    AI_PROVIDER: str = os.getenv("AI_PROVIDER", "openai").strip().lower()
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "").strip()
     OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip()
     OPENAI_EVAL_MODEL: str = os.getenv("OPENAI_EVAL_MODEL", "gpt-4.1-mini").strip()
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
 
     MONGO_URI: str = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017").strip()
     MONGO_DB_NAME: str = os.getenv("MONGO_DB_NAME", "ai_interview_simulator").strip()
