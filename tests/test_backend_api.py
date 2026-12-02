@@ -316,3 +316,51 @@ def test_full_interview_lifecycle_followup_report_pdf_and_ownership(client):
     del_res = client.delete(f"/api/interview/{interview_id}", headers=h1)
     assert del_res.status_code == 200
     assert client.get(f"/api/interview/{interview_id}", headers=h1).status_code == 404
+
+
+def test_ai_provider_selection_gemini_and_ollama(monkeypatch):
+    """Verify automatic provider selection and Gemini/Ollama structured JSON handling."""
+    from config import Config
+    from services.openai_service import OpenAIService
+
+    svc = OpenAIService()
+
+    monkeypatch.setattr(Config, "AI_PROVIDER", "openai")
+    monkeypatch.setattr(Config, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(Config, "GEMINI_API_KEY", "fake-gemini-key")
+    monkeypatch.setattr(Config, "OLLAMA_API_KEY", "")
+    assert svc._select_provider() == "gemini"
+
+    monkeypatch.setattr(Config, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(Config, "OLLAMA_API_KEY", "fake-ollama-key")
+    assert svc._select_provider() == "ollama"
+
+    # Verify Ollama chat completions path parses structured JSON cleanly
+    fake_completion = MagicMock()
+    fake_completion.choices = [MagicMock(message=MagicMock(content='{"question": "Explain REST."}'))]
+    with patch("services.openai_service.OpenAI") as mock_openai_cls:
+        mock_openai_cls.return_value.chat.completions.create.return_value = fake_completion
+        res = svc.create_structured_response(
+            instructions="Interviewer",
+            user_input="Ask a question",
+            schema_name="q",
+            json_schema={"type": "object"},
+        )
+        assert res["question"] == "Explain REST."
+
+    # Verify Gemini path parses structured JSON cleanly
+    monkeypatch.setattr(Config, "AI_PROVIDER", "gemini")
+    monkeypatch.setattr(Config, "GEMINI_API_KEY", "fake-gemini-key")
+    fake_gemini_completion = MagicMock()
+    fake_gemini_completion.choices = [
+        MagicMock(message=MagicMock(content='{"question": "What is polymorphism?"}'))
+    ]
+    with patch("services.openai_service.OpenAI") as mock_gem_cls:
+        mock_gem_cls.return_value.chat.completions.create.return_value = fake_gemini_completion
+        res_gem = svc.create_structured_response(
+            instructions="Interviewer",
+            user_input="Ask a question",
+            schema_name="q",
+            json_schema={"type": "object"},
+        )
+        assert res_gem["question"] == "What is polymorphism?"
