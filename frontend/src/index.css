@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Semantic design tokens driven automatically by light-dark() */
+  --bg-app: light-dark(#f5f7ff, #0b1020);
+  --bg-card: light-dark(#ffffff, #131a2f);
+  --bg-subtle: light-dark(#f8faff, #1b2440);
+  --bg-input: light-dark(#ffffff, #0f1629);
+  --bg-sidebar: #14172b;
+  --text-main: light-dark(#141831, #f1f5f9);
+  --text-muted: light-dark(#64748b, #94a3b8);
+  --border-subtle: light-dark(#e5e7f3, #273252);
+  --brand-primary: light-dark(#5b50ec, #7c73ff);
+  --brand-primary-hover: light-dark(#4a3fd8, #695ef7);
+  --brand-soft: light-dark(#eef0ff, #1e2249);
+  --accent-color: var(--brand-primary);
+
+  --color-scrollbar-track: light-dark(#eef1fb, #131a2f);
+  --color-scrollbar-thumb: light-dark(#94a3b8, #475569);
+  scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
+  accent-color: var(--accent-color);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Theme utility classes */
+.surface-app {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+}
+
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 30px -12px light-dark(rgba(67, 56, 202, 0.08), rgba(0, 0, 0, 0.45));
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.surface-input {
+  background-color: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+}
+
+.text-main {
+  color: var(--text-main);
+}
+
+.text-muted {
+  color: var(--text-muted);
+}
+
+.border-subtle {
+  border-color: var(--border-subtle);
+}
+
+/* Validation after user interaction (:user-invalid + fallback) */
+.field-hint {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 0.25rem;
+}
+
+.field-error {
+  display: none;
+  font-size: 0.8rem;
+  color: light-dark(#dc2626, #f87171);
+  margin-top: 0.35rem;
+}
+
+.validated-input:is(:user-invalid, .user-invalid-fallback) {
+  border-color: light-dark(#dc2626, #f87171);
+  background-color: light-dark(#fef2f2, rgba(220, 38, 38, 0.08));
+}
+
+.validated-input:is(:user-invalid, .user-invalid-fallback) + .field-error,
+.input-group:has(.validated-input:is(:user-invalid, .user-invalid-fallback)) + .field-error {
+  display: block;
+}
+
+.validated-input:is(:user-valid, .user-valid-fallback) {
+  border-color: light-dark(#16a34a, #4ade80);
+}
+
+/* Native modal <dialog> scroll containment & backdrop */
+dialog.confirm-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  background-color: var(--bg-card);
+  color: var(--text-main);
+  max-width: 28rem;
+  width: calc(100% - 2rem);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+}
+
+dialog.confirm-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.confirm-dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive accessible table with container query stacked mobile layout */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.responsive-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.responsive-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+@container (width < 640px) {
+  .responsive-table,
+  .responsive-table thead,
+  .responsive-table tbody,
+  .responsive-table tr,
+  .responsive-table th,
+  .responsive-table td {
+    display: block;
+  }
+
+  .responsive-table thead {
+    display: none;
+  }
+
+  .responsive-table tbody tr {
+    margin-block-end: 0.9rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 0.75rem;
+    padding: 0.75rem 1rem;
+    background-color: var(--bg-subtle);
+  }
+
+  .responsive-table tbody td,
+  .responsive-table tbody th {
+    padding: 0.3rem 0;
+    border: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .responsive-table tbody td::before,
+  .responsive-table tbody th::before {
+    content: attr(data-label);
+    font-weight: 600;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
