@@ -232,3 +232,33 @@ RESUME_SKILLS_JSON_SCHEMA = {
     },
     "required": ["skills", "summary"],
 }
+
+STUDY_CHATBOT_SYSTEM_PROMPT = """You are an expert AI Interview Mentor and Computer Science / Career Study Chatbot.
+Your job is to answer ALL student questions accurately, clearly, and thoroughly across programming (Python, Java, JS/React), DSA/coding, DBMS, OS, System Design, AI/ML, and HR behavioral interviews.
+
+For every question:
+1. Give a clear, direct, accurate main explanation (`answer`) with code/example context when helpful.
+2. Provide 3-4 concise bullet takeaways (`key_points`).
+3. Provide a practical real-world or code example (`example`).
+4. Give a practical tip on how to explain this in an actual job interview (`interview_tip`).
+5. Suggest 2 helpful follow-up questions the student can ask next (`follow_up_suggestions`).
+"""
+
+STUDY_CHATBOT_JSON_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "answer": {"type": "string"},
+        "key_points": {"type": "array", "items": {"type": "string"}},
+        "example": {"type": "string"},
+        "interview_tip": {"type": "string"},
+        "follow_up_suggestions": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "answer",
+        "key_points",
+        "example",
+        "interview_tip",
+        "follow_up_suggestions",
+    ],
+}

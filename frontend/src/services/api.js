@@ -68,4 +68,13 @@ export const interviewApi = {
   remove: (id) => api.delete(`/interview/${id}`),
 };
 
+export const assistantApi = {
+  chat: (payload) => api.post('/assistant/chat', payload),
+};
+
+export const aiApi = {
+  getStatus: () => api.get('/ai/status'),
+  configure: (payload) => api.post('/ai/configure', payload),
+};
+
 export default api;

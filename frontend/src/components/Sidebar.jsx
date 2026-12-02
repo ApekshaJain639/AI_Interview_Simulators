@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
+  Bot,
   FileBarChart2,
   History,
   LayoutDashboard,
@@ -14,9 +15,10 @@ import RobotMascot from './RobotMascot';
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/setup', label: 'Start Interview', icon: PlayCircle },
+  { to: '/assistant', label: 'AI Study Chatbot', icon: Bot },
   { to: '/history', label: 'History', icon: History },
   { to: '/reports', label: 'Reports', icon: FileBarChart2 },
-  { to: '/profile', label: 'Profile', icon: UserCircle },
+  { to: '/profile', label: 'Profile & AI Keys', icon: UserCircle },
 ];
 
 export default function Sidebar({ mobileOpen, onClose }) {

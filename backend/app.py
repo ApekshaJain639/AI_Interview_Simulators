@@ -11,11 +11,12 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from config import Config
 from models.db import get_db, is_using_mock
+from routes.assistant_routes import assistant_bp
 from routes.auth_routes import auth_bp
 from routes.dashboard_routes import dashboard_bp
 from routes.evaluation_routes import evaluation_bp
 from routes.interview_routes import interview_bp
-from services.openai_service import AIConfigurationError, AIServiceError
+from services.openai_service import AIConfigurationError, AIServiceError, openai_service
 
 logging.basicConfig(
     level=logging.INFO,
@@ -50,41 +51,17 @@ def create_app(testing: bool = False) -> Flask:
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(interview_bp)
     app.register_blueprint(evaluation_bp)
+    app.register_blueprint(assistant_bp)
 
     @app.get("/api/health")
     def health():
-        active_provider = "openai"
-        if Config.AI_PROVIDER in {"gemini", "ollama"}:
-            active_provider = Config.AI_PROVIDER
-        elif not Config.OPENAI_API_KEY:
-            if Config.GEMINI_API_KEY:
-                active_provider = "gemini"
-            elif Config.OLLAMA_API_KEY:
-                active_provider = "ollama"
-
-        ai_configured = (
-            bool(Config.GEMINI_API_KEY)
-            if active_provider == "gemini"
-            else (
-                bool(Config.OLLAMA_API_KEY) or "localhost" in Config.OLLAMA_BASE_URL
-                if active_provider == "ollama"
-                else bool(Config.OPENAI_API_KEY)
-            )
-        )
-        model_name = (
-            Config.GEMINI_MODEL
-            if active_provider == "gemini"
-            else (Config.OLLAMA_MODEL if active_provider == "ollama" else Config.OPENAI_MODEL)
-        )
+        status = openai_service.get_provider_status()
         return (
             jsonify(
                 {
                     "status": "ok",
-                    "ai_provider": active_provider,
-                    "ai_configured": ai_configured,
-                    "openai_configured": bool(Config.OPENAI_API_KEY),
                     "database_mode": "mongomock" if is_using_mock() else "mongodb",
-                    "model": model_name,
+                    **status,
                 }
             ),
             200,

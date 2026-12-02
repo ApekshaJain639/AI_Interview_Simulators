@@ -12,6 +12,7 @@ import Register from './pages/Register';
 import Report from './pages/Report';
 import ReportsIndex from './pages/ReportsIndex';
 import SetupInterview from './pages/SetupInterview';
+import StudyChatbot from './pages/StudyChatbot';
 
 export default function App() {
   return (
@@ -36,6 +37,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <SetupInterview />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/assistant"
+              element={
+                <ProtectedRoute>
+                  <StudyChatbot />
                 </ProtectedRoute>
               }
             />

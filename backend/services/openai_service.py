@@ -1,4 +1,4 @@
-"""OpenAI Responses API integration service with strict Structured JSON Outputs."""
+"""OpenAI Responses API integration with Gemini, Ollama, and trained local NLP fallback."""
 
 from __future__ import annotations
 
@@ -15,20 +15,21 @@ from openai import (
 )
 
 from config import Config
+from services.local_ai_engine import local_ai_engine
 
 logger = logging.getLogger(__name__)
 
 
 class AIConfigurationError(Exception):
-    """Raised when the OpenAI API key is missing or invalid."""
+    """Raised when an AI provider key is missing or invalid."""
 
 
 class AIServiceError(Exception):
-    """Raised when an upstream OpenAI API call fails or returns invalid data."""
+    """Raised when an upstream AI API call fails or returns invalid data."""
 
 
 class OpenAIService:
-    """Wrapper around the official OpenAI Python SDK using the Responses API."""
+    """Unified AI service supporting OpenAI Responses API, Gemini, Ollama, and Local NLP."""
 
     def __init__(self, client: Optional[OpenAI] = None):
         self._injected_client = client
@@ -39,26 +40,57 @@ class OpenAIService:
         api_key = Config.OPENAI_API_KEY
         if not api_key:
             raise AIConfigurationError(
-                "OPENAI_API_KEY is not configured in backend/.env. "
-                "Please add a valid OpenAI API key to run live AI interviews."
+                "OPENAI_API_KEY is not configured. Add an OpenAI, Gemini, or Ollama API key in AI Settings."
             )
         return OpenAI(api_key=api_key)
 
     def _select_provider(self) -> str:
-        if Config.AI_PROVIDER in {"openai", "gemini", "ollama"}:
-            if Config.AI_PROVIDER == "openai" and not Config.OPENAI_API_KEY:
-                if Config.GEMINI_API_KEY:
-                    return "gemini"
-                if Config.OLLAMA_API_KEY:
-                    return "ollama"
-            return Config.AI_PROVIDER
+        pref = Config.AI_PROVIDER
+        if pref == "local":
+            return "local_nlp"
+        if pref == "gemini" and Config.GEMINI_API_KEY:
+            return "gemini"
+        if pref == "ollama" and (
+            Config.OLLAMA_API_KEY
+            or "localhost" in Config.OLLAMA_BASE_URL
+            or "127.0.0.1" in Config.OLLAMA_BASE_URL
+        ):
+            return "ollama"
+        if pref == "openai" and Config.OPENAI_API_KEY:
+            return "openai"
+
+        # Auto-fallback to any configured external provider
         if Config.OPENAI_API_KEY:
             return "openai"
         if Config.GEMINI_API_KEY:
             return "gemini"
         if Config.OLLAMA_API_KEY:
             return "ollama"
-        return "openai"
+
+        if Config.ALLOW_LOCAL_TRAINED_FALLBACK:
+            return "local_nlp"
+        return pref or "openai"
+
+    def get_provider_status(self) -> dict[str, Any]:
+        """Return safe AI provider status metadata without exposing secret keys."""
+        provider = self._select_provider()
+        model_map = {
+            "openai": Config.OPENAI_MODEL,
+            "gemini": Config.GEMINI_MODEL,
+            "ollama": Config.OLLAMA_MODEL,
+            "local_nlp": "tfidf-interview-nlp-v1",
+        }
+        return {
+            "ai_provider": provider,
+            "ai_configured": provider in {"openai", "gemini", "ollama"},
+            "local_fallback_active": provider == "local_nlp",
+            "openai_configured": bool(Config.OPENAI_API_KEY),
+            "gemini_configured": bool(Config.GEMINI_API_KEY),
+            "ollama_configured": bool(Config.OLLAMA_API_KEY),
+            "model": model_map.get(provider, Config.OPENAI_MODEL),
+            "ollama_base_url": Config.OLLAMA_BASE_URL,
+            "ollama_model": Config.OLLAMA_MODEL,
+        }
 
     def _call_openai_compatible(
         self,
@@ -112,7 +144,7 @@ class OpenAIService:
     ) -> dict[str, Any]:
         if not Config.GEMINI_API_KEY:
             raise AIConfigurationError(
-                "GEMINI_API_KEY is not configured. Set OPENAI_API_KEY, GEMINI_API_KEY, or OLLAMA_API_KEY in backend environment variables."
+                "GEMINI_API_KEY is not configured. Set OPENAI_API_KEY, GEMINI_API_KEY, or OLLAMA_API_KEY."
             )
         return self._call_openai_compatible(
             provider_label="Gemini",
@@ -166,7 +198,7 @@ class OpenAIService:
         temperature: float = 0.4,
         max_output_tokens: int = 1200,
     ) -> dict[str, Any]:
-        """Call OpenAI Responses API (or Gemini/Ollama if configured) with strict JSON output."""
+        """Call OpenAI Responses API (or Gemini/Ollama/Local Trained NLP) with strict JSON output."""
         if self._injected_client is None:
             provider = self._select_provider()
             if provider == "gemini":
@@ -185,6 +217,9 @@ class OpenAIService:
                     temperature=temperature,
                     max_output_tokens=max_output_tokens,
                 )
+            if provider == "local_nlp":
+                logger.info("Using local trained TF-IDF NLP engine for schema=%s", schema_name)
+                return local_ai_engine.handle_schema_request(schema_name, user_input)
 
         client = self._get_client()
         target_model = model or Config.OPENAI_MODEL
@@ -208,7 +243,7 @@ class OpenAIService:
         except AuthenticationError as exc:
             logger.error("OpenAI authentication failed: %s", exc)
             raise AIConfigurationError(
-                "OpenAI API key was rejected. Please verify OPENAI_API_KEY in backend/.env."
+                "OpenAI API key was rejected. Please verify OPENAI_API_KEY."
             ) from exc
         except RateLimitError as exc:
             logger.warning("OpenAI rate limit exceeded: %s", exc)

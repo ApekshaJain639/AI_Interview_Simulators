@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, FileUp, Sparkles, UploadCloud } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, FileUp, Settings, Sparkles, UploadCloud } from 'lucide-react';
 import AppLayout from '../components/AppLayout';
 import RobotMascot from '../components/RobotMascot';
-import { interviewApi } from '../services/api';
+import { aiApi, interviewApi } from '../services/api';
 
 const DOMAINS = [
   'Python',
@@ -41,6 +41,14 @@ export default function SetupInterview() {
   const [uploadingResume, setUploadingResume] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
+  const [aiStatus, setAiStatus] = useState(null);
+
+  useEffect(() => {
+    aiApi
+      .getStatus()
+      .then((res) => setAiStatus(res.data))
+      .catch(() => {});
+  }, []);
 
   const handleResumeFile = async (file) => {
     if (!file) return;
@@ -125,6 +133,26 @@ export default function SetupInterview() {
 
         {/* Right configuration form */}
         <form onSubmit={handleStart} className="lg:col-span-8 space-y-5">
+          {aiStatus && (
+            <div className="p-3.5 rounded-xl surface-subtle flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-main font-medium flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-indigo-500" />
+                Active AI Engine:{' '}
+                <strong>
+                  {aiStatus.ai_provider === 'local_nlp'
+                    ? 'Built-in Local Trained NLP (Ready)'
+                    : `${aiStatus.ai_provider.toUpperCase()} (${aiStatus.model})`}
+                </strong>
+              </span>
+              <Link
+                to="/profile"
+                className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                <Settings className="w-3.5 h-3.5" /> Switch / Add Gemini Key
+              </Link>
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"

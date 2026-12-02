@@ -37,6 +37,9 @@ class Config:
     OLLAMA_API_KEY: str = os.getenv("OLLAMA_API_KEY", "").strip()
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "https://ollama.com/v1").strip()
     OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama3.2").strip()
+    ALLOW_LOCAL_TRAINED_FALLBACK: bool = (
+        os.getenv("ALLOW_LOCAL_TRAINED_FALLBACK", "true").lower() == "true"
+    )
 
     MONGO_URI: str = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017").strip()
     MONGO_DB_NAME: str = os.getenv("MONGO_DB_NAME", "ai_interview_simulator").strip()

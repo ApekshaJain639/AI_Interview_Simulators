@@ -364,3 +364,65 @@ def test_ai_provider_selection_gemini_and_ollama(monkeypatch):
             json_schema={"type": "object"},
         )
         assert res_gem["question"] == "What is polymorphism?"
+
+
+def test_local_trained_nlp_interview_and_study_chatbot(client, monkeypatch):
+    """Ensure Start Interview, Evaluation, and AI Study Chatbot work even with zero API keys."""
+    from config import Config
+
+    monkeypatch.setattr(Config, "AI_PROVIDER", "openai")
+    monkeypatch.setattr(Config, "OPENAI_API_KEY", "")
+    monkeypatch.setattr(Config, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(Config, "OLLAMA_API_KEY", "")
+    monkeypatch.setattr(Config, "ALLOW_LOCAL_TRAINED_FALLBACK", True)
+
+    token, _ = _register_and_login(client, "localtest@example.com", "Local Tester")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # AI status reports local_nlp cleanly
+    status_res = client.get("/api/ai/status", headers=headers)
+    assert status_res.status_code == 200
+    assert status_res.get_json()["ai_provider"] == "local_nlp"
+
+    # Start interview without external key -> succeeds using Local Trained NLP
+    start_res = client.post(
+        "/api/interview/start",
+        headers=headers,
+        json={
+            "domain": "Python",
+            "interview_type": "Technical",
+            "experience_level": "Intermediate",
+            "difficulty": "Medium",
+            "total_questions": 5,
+        },
+    )
+    assert start_res.status_code == 201
+    interview_id = start_res.get_json()["interview"]["id"]
+    q1_id = start_res.get_json()["current_question"]["id"]
+
+    # Submit answer -> evaluates semantically with weighted formula
+    ans_res = client.post(
+        f"/api/interview/{interview_id}/answer",
+        headers=headers,
+        json={
+            "question_id": q1_id,
+            "answer": "A list is mutable and can be modified, whereas a tuple is immutable and can be used as a dictionary key.",
+        },
+    )
+    assert ans_res.status_code == 200
+    assert ans_res.get_json()["evaluation"]["weighted_score_100"] > 50
+
+    # AI Study Chatbot answers student questions
+    chat_res = client.post(
+        "/api/assistant/chat",
+        headers=headers,
+        json={
+            "domain": "Python",
+            "message": "What is the Global Interpreter Lock (GIL)?",
+            "history": [],
+        },
+    )
+    assert chat_res.status_code == 200
+    chat_data = chat_res.get_json()
+    assert "GIL" in chat_data["answer"] or "mutex" in chat_data["answer"].lower()
+    assert len(chat_data["key_points"]) >= 1
