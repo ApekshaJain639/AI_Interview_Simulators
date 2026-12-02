@@ -44,12 +44,21 @@ class OpenAIService:
             )
         return OpenAI(api_key=api_key)
 
-    def _use_gemini(self) -> bool:
-        if Config.AI_PROVIDER == "gemini":
-            return True
-        if not Config.OPENAI_API_KEY and Config.GEMINI_API_KEY:
-            return True
-        return False
+    def _select_provider(self) -> str:
+        if Config.AI_PROVIDER in {"openai", "gemini", "ollama"}:
+            if Config.AI_PROVIDER == "openai" and not Config.OPENAI_API_KEY:
+                if Config.GEMINI_API_KEY:
+                    return "gemini"
+                if Config.OLLAMA_API_KEY:
+                    return "ollama"
+            return Config.AI_PROVIDER
+        if Config.OPENAI_API_KEY:
+            return "openai"
+        if Config.GEMINI_API_KEY:
+            return "gemini"
+        if Config.OLLAMA_API_KEY:
+            return "ollama"
+        return "openai"
 
     def _call_gemini(
         self,
@@ -62,7 +71,7 @@ class OpenAIService:
     ) -> dict[str, Any]:
         if not Config.GEMINI_API_KEY:
             raise AIConfigurationError(
-                "GEMINI_API_KEY is not configured. Set OPENAI_API_KEY or GEMINI_API_KEY in backend environment variables."
+                "GEMINI_API_KEY is not configured. Set OPENAI_API_KEY, GEMINI_API_KEY, or OLLAMA_API_KEY in backend environment variables."
             )
         try:
             import google.generativeai as genai
@@ -93,6 +102,49 @@ class OpenAIService:
             logger.exception("Gemini API error")
             raise AIServiceError(f"Gemini service error: {exc}") from exc
 
+    def _call_ollama(
+        self,
+        *,
+        instructions: str,
+        user_input: str,
+        json_schema: dict[str, Any],
+        temperature: float,
+        max_output_tokens: int,
+    ) -> dict[str, Any]:
+        if not Config.OLLAMA_API_KEY and "localhost" not in Config.OLLAMA_BASE_URL and "127.0.0.1" not in Config.OLLAMA_BASE_URL:
+            raise AIConfigurationError(
+                "OLLAMA_API_KEY is not configured for remote Ollama endpoint."
+            )
+        try:
+            ollama_client = OpenAI(
+                api_key=Config.OLLAMA_API_KEY or "ollama",
+                base_url=Config.OLLAMA_BASE_URL,
+            )
+            completion = ollama_client.chat.completions.create(
+                model=Config.OLLAMA_MODEL,
+                messages=[
+                    {"role": "system", "content": instructions},
+                    {
+                        "role": "user",
+                        "content": (
+                            f"{user_input}\n\n"
+                            f"Return ONLY valid JSON matching this JSON schema:\n{json.dumps(json_schema)}"
+                        ),
+                    },
+                ],
+                response_format={"type": "json_object"},
+                temperature=temperature,
+                max_tokens=max_output_tokens,
+            )
+            raw_text = completion.choices[0].message.content or ""
+            return json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            logger.error("Malformed JSON from Ollama: %s", exc)
+            raise AIServiceError("Ollama returned malformed structured output.") from exc
+        except Exception as exc:
+            logger.exception("Ollama API error")
+            raise AIServiceError(f"Ollama service error: {exc}") from exc
+
     def create_structured_response(
         self,
         *,
@@ -104,15 +156,25 @@ class OpenAIService:
         temperature: float = 0.4,
         max_output_tokens: int = 1200,
     ) -> dict[str, Any]:
-        """Call OpenAI Responses API (or Gemini if configured) with strict JSON output."""
-        if self._injected_client is None and self._use_gemini():
-            return self._call_gemini(
-                instructions=instructions,
-                user_input=user_input,
-                json_schema=json_schema,
-                temperature=temperature,
-                max_output_tokens=max_output_tokens,
-            )
+        """Call OpenAI Responses API (or Gemini/Ollama if configured) with strict JSON output."""
+        if self._injected_client is None:
+            provider = self._select_provider()
+            if provider == "gemini":
+                return self._call_gemini(
+                    instructions=instructions,
+                    user_input=user_input,
+                    json_schema=json_schema,
+                    temperature=temperature,
+                    max_output_tokens=max_output_tokens,
+                )
+            if provider == "ollama":
+                return self._call_ollama(
+                    instructions=instructions,
+                    user_input=user_input,
+                    json_schema=json_schema,
+                    temperature=temperature,
+                    max_output_tokens=max_output_tokens,
+                )
 
         client = self._get_client()
         target_model = model or Config.OPENAI_MODEL

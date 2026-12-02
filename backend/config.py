@@ -34,6 +34,9 @@ class Config:
     OPENAI_EVAL_MODEL: str = os.getenv("OPENAI_EVAL_MODEL", "gpt-4.1-mini").strip()
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    OLLAMA_API_KEY: str = os.getenv("OLLAMA_API_KEY", "").strip()
+    OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "https://ollama.com/v1").strip()
+    OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama3.2").strip()
 
     MONGO_URI: str = os.getenv("MONGO_URI", "mongodb://127.0.0.1:27017").strip()
     MONGO_DB_NAME: str = os.getenv("MONGO_DB_NAME", "ai_interview_simulator").strip()

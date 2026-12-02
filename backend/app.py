@@ -53,15 +53,28 @@ def create_app(testing: bool = False) -> Flask:
 
     @app.get("/api/health")
     def health():
-        active_provider = (
-            "gemini"
-            if (Config.AI_PROVIDER == "gemini" or (not Config.OPENAI_API_KEY and Config.GEMINI_API_KEY))
-            else "openai"
-        )
+        active_provider = "openai"
+        if Config.AI_PROVIDER in {"gemini", "ollama"}:
+            active_provider = Config.AI_PROVIDER
+        elif not Config.OPENAI_API_KEY:
+            if Config.GEMINI_API_KEY:
+                active_provider = "gemini"
+            elif Config.OLLAMA_API_KEY:
+                active_provider = "ollama"
+
         ai_configured = (
             bool(Config.GEMINI_API_KEY)
             if active_provider == "gemini"
-            else bool(Config.OPENAI_API_KEY)
+            else (
+                bool(Config.OLLAMA_API_KEY) or "localhost" in Config.OLLAMA_BASE_URL
+                if active_provider == "ollama"
+                else bool(Config.OPENAI_API_KEY)
+            )
+        )
+        model_name = (
+            Config.GEMINI_MODEL
+            if active_provider == "gemini"
+            else (Config.OLLAMA_MODEL if active_provider == "ollama" else Config.OPENAI_MODEL)
         )
         return (
             jsonify(
@@ -71,7 +84,7 @@ def create_app(testing: bool = False) -> Flask:
                     "ai_configured": ai_configured,
                     "openai_configured": bool(Config.OPENAI_API_KEY),
                     "database_mode": "mongomock" if is_using_mock() else "mongodb",
-                    "model": Config.GEMINI_MODEL if active_provider == "gemini" else Config.OPENAI_MODEL,
+                    "model": model_name,
                 }
             ),
             200,

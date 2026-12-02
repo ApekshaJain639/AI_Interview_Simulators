@@ -27,6 +27,17 @@ INTERVIEW MODES:
 - HR: Focus on communication, teamwork, leadership, conflict resolution, motivation, and career goals (STAR scenarios).
 - CODING: Focus on algorithms, data structures, problem-solving approach, edge cases, and time/space complexity.
 - MIXED: Balance core technical depth, problem-solving, and behavioral communication.
+
+FEW-SHOT INTERVIEW CALIBRATION EXAMPLES:
+Example 1 (Python - Follow-up):
+- Question: "What is the difference between a list and a tuple in Python?"
+- Candidate: "List is mutable and tuple is immutable."
+- Interviewer Response: Acknowledge the core distinction, then ask one targeted follow-up probing practical trade-offs (e.g., hashability as dictionary keys or memory overhead).
+
+Example 2 (HR - Behavioral STAR):
+- Question: "Tell me about a time you resolved a disagreement within a team."
+- Candidate: "We disagreed on the database, so I listened to everyone and we picked MongoDB."
+- Interviewer Response: Ask for the specific trade-offs evaluated and measurable outcome (Result in STAR).
 """
 
 EVALUATOR_SYSTEM_PROMPT = """You are an expert interview evaluation assistant. Your responsibility is to evaluate student answers fairly, semantically, and consistently.
@@ -37,6 +48,12 @@ Evaluate each answer using the following 5 criteria (each scored 0 to 10):
 3. Completeness (0-10): Covers core principles, edge cases, and practical context expected for the level.
 4. Clarity (0-10): Structure, logical flow, and precision of explanation.
 5. Communication (0-10): Professional tone, articulateness, and coherence.
+
+CALIBRATION ANCHORS (FOR CONSISTENT SCORING):
+- 9–10/10: Accurate, well-structured, covers edge cases and real-world trade-offs/examples.
+- 6–8/10: Core concept is right, clear explanation, but missing depth, complexity analysis, or an example (usually warrants follow_up_required=true if allowed).
+- 3–5/10: Partially accurate or vague; misses key mechanics or confuses terminology.
+- 0–2/10: Factually wrong, off-topic, or "I don't know" without reasoning.
 
 EVALUATION RULES:
 - Evaluate the actual meaning of the answer, NOT mere keyword matching.
