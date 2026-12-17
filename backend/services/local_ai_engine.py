@@ -231,7 +231,9 @@ class LocalTrainedAIEngine:
         self.vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
         self.matrix = self.vectorizer.fit_transform(docs)
 
-    def _find_best_match(self, text: str, domain: str | None = None) -> dict[str, Any]:
+    def _find_best_match_with_score(
+        self, text: str, domain: str | None = None
+    ) -> tuple[dict[str, Any], float]:
         query_vec = self.vectorizer.transform([text])
         sims = cosine_similarity(query_vec, self.matrix)[0]
         ranked = sorted(
@@ -241,7 +243,12 @@ class LocalTrainedAIEngine:
             ),
             reverse=True,
         )
-        return self.corpus[ranked[0][0]]
+        best_idx = ranked[0][0]
+        return self.corpus[best_idx], float(sims[best_idx])
+
+    def _find_best_match(self, text: str, domain: str | None = None) -> dict[str, Any]:
+        best, _ = self._find_best_match_with_score(text, domain=domain)
+        return best
 
     def generate_question(self, user_input: str) -> dict[str, Any]:
         domain_match = re.search(r"- Domain:\s*(.+)", user_input)
@@ -412,7 +419,27 @@ class LocalTrainedAIEngine:
         }
 
     def answer_study_question(self, question: str, domain: str = "General") -> dict[str, Any]:
-        ref = self._find_best_match(question, domain=None if domain == "General" else domain)
+        ref, raw_sim = self._find_best_match_with_score(
+            question, domain=None if domain == "General" else domain
+        )
+        if raw_sim < 0.08:
+            return {
+                "answer": (
+                    f"I am currently running in offline Local NLP mode, which covers core curated interview topics rather than open-ended queries like \"{question}\". "
+                    "Enable Gemini, OpenAI, or Ollama in Profile & AI Keys to get full AI-generated answers for any arbitrary question."
+                ),
+                "key_points": [
+                    "Connect a Gemini or OpenAI key in Profile & AI Keys for unrestricted Q&A",
+                    "Use the STAR structure (Situation, Task, Action, Result) for behavioral questions",
+                    "Break technical answers into Definition -> Internal Mechanism -> Trade-offs -> Example",
+                ],
+                "example": f"Closest curated study topic available offline: {ref['domain']} — {ref['topic']}.",
+                "interview_tip": "Always explain both how a concept works and when you would choose an alternative.",
+                "follow_up_suggestions": [
+                    ref["question"],
+                    "Explain the STAR method with an HR teamwork example",
+                ],
+            }
         return {
             "answer": ref["reference_answer"],
             "key_points": [f"Core Concept: {c.title()}" for c in ref["expected_concepts"][:4]],

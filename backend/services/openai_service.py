@@ -20,6 +20,26 @@ from services.local_ai_engine import local_ai_engine
 logger = logging.getLogger(__name__)
 
 
+GEMINI_FALLBACK_MODELS = [
+    "gemini-3-flash-preview",
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash",
+]
+
+
+def _parse_json_text(raw_text: str) -> dict[str, Any]:
+    """Strip optional markdown fences and parse JSON safely."""
+    cleaned = (raw_text or "").strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        cleaned = "\n".join(lines).strip()
+    return json.loads(cleaned)
+
+
 class AIConfigurationError(Exception):
     """Raised when an AI provider key is missing or invalid."""
 
@@ -107,7 +127,7 @@ class OpenAIService:
     ) -> dict[str, Any]:
         """Invoke an OpenAI-compatible chat endpoint (Gemini or Ollama) with JSON output."""
         try:
-            compat_client = OpenAI(api_key=api_key, base_url=base_url)
+            compat_client = OpenAI(api_key=api_key, base_url=base_url, timeout=30.0)
             completion = compat_client.chat.completions.create(
                 model=model_name,
                 messages=[
@@ -125,12 +145,12 @@ class OpenAIService:
                 max_tokens=max_output_tokens,
             )
             raw_text = completion.choices[0].message.content or ""
-            return json.loads(raw_text)
+            return _parse_json_text(raw_text)
         except json.JSONDecodeError as exc:
             logger.error("Malformed JSON from %s: %s", provider_label, exc)
             raise AIServiceError(f"{provider_label} returned malformed structured output.") from exc
         except Exception as exc:
-            logger.exception("%s API error", provider_label)
+            logger.warning("%s API error on model %s: %s", provider_label, model_name, exc)
             raise AIServiceError(f"{provider_label} service error: {exc}") from exc
 
     def _call_gemini(
@@ -146,17 +166,39 @@ class OpenAIService:
             raise AIConfigurationError(
                 "GEMINI_API_KEY is not configured. Set OPENAI_API_KEY, GEMINI_API_KEY, or OLLAMA_API_KEY."
             )
-        return self._call_openai_compatible(
-            provider_label="Gemini",
-            api_key=Config.GEMINI_API_KEY,
-            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-            model_name=Config.GEMINI_MODEL,
-            instructions=instructions,
-            user_input=user_input,
-            json_schema=json_schema,
-            temperature=temperature,
-            max_output_tokens=max_output_tokens,
-        )
+        candidates: list[str] = []
+        for m in [Config.GEMINI_MODEL, *GEMINI_FALLBACK_MODELS]:
+            if m and m not in candidates:
+                candidates.append(m)
+
+        # Gemini 3 reasoning models consume tokens for internal thinking; give ample headroom.
+        token_budget = max(max_output_tokens, 4096)
+        last_error: Optional[Exception] = None
+        for model_name in candidates:
+            try:
+                return self._call_openai_compatible(
+                    provider_label="Gemini",
+                    api_key=Config.GEMINI_API_KEY,
+                    base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+                    model_name=model_name,
+                    instructions=instructions,
+                    user_input=user_input,
+                    json_schema=json_schema,
+                    temperature=temperature,
+                    max_output_tokens=token_budget,
+                )
+            except AIServiceError as exc:
+                last_error = exc
+                msg = str(exc).lower()
+                # Retry on deprecated/unavailable/overloaded models; stop immediately on auth errors.
+                if "401" in msg or "403" in msg or "api key not valid" in msg:
+                    raise AIConfigurationError(
+                        "Gemini API key was rejected. Please verify GEMINI_API_KEY in Profile & AI Keys."
+                    ) from exc
+                logger.info("Gemini model %s failed (%s); trying fallback model.", model_name, exc)
+                continue
+
+        raise last_error or AIServiceError("All Gemini models are currently unavailable.")
 
     def _call_ollama(
         self,
